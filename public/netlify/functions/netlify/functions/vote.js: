@@ -1,0 +1,102 @@
+const { createClient } = require('@supabase/supabase-js');
+const nacl = require('tweetnacl');
+
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+function hexToBytes(hex) {
+  const clean = hex.trim().toLowerCase();
+  if (!/^[0-9a-f]+$/.test(clean) || clean.length % 2 !== 0) return null;
+  const bytes = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(clean.substr(i * 2, 2), 16);
+  }
+  return bytes;
+}
+
+exports.handler = async (event) => {
+  if (event.httpMethod !== 'POST') {
+    return { statusCode: 405, body: JSON.stringify({ ok: false, error: 'Method not allowed' }) };
+  }
+
+  try {
+    const { id, voter, choice, sig } = JSON.parse(event.body || '{}');
+    const cleanChoice = String(choice || '').toUpperCase();
+
+    if (!id || !voter || !sig || !['YES', 'NO'].includes(cleanChoice)) {
+      return { statusCode: 400, body: JSON.stringify({ ok: false, error: 'Missing or invalid fields' }) };
+    }
+
+    if (!voter.startsWith('son1_') || voter.length !== 69) {
+      return { statusCode: 400, body: JSON.stringify({ ok: false, error: 'Invalid son1_ address' }) };
+    }
+
+    const pubKey = hexToBytes(voter.slice(5));
+    const signature = hexToBytes(sig);
+    if (!pubKey || !signature || pubKey.length !== 32 || signature.length !== 64) {
+      return { statusCode: 400, body: JSON.stringify({ ok: false, error: 'Malformed hex key or signature' }) };
+    }
+
+    const message = new TextEncoder().encode(`VOTE:${id}:${cleanChoice}`);
+    const isValid = nacl.sign.detached.verify(message, signature, pubKey);
+    if (!isValid) {
+      return { statusCode: 401, body: JSON.stringify({ ok: false, error: 'Invalid cryptographic signature' }) };
+    }
+
+    const { data: prop, error: propErr } = await supabase
+      .from('proposals')
+      .select('*')
+      .eq('id', id)
+      .single();
+
+    if (propErr || !prop) {
+      return { statusCode: 404, body: JSON.stringify({ ok: false, error: 'Proposal not found' }) };
+    }
+    if (prop.expires_at && new Date(prop.expires_at) < new Date()) {
+      return { statusCode: 400, body: JSON.stringify({ ok: false, error: 'Voting period ended' }) };
+    }
+
+    const { data: balRow } = await supabase
+      .from('balances')
+      .select('balance')
+      .eq('address', voter)
+      .single();
+
+    const weight = balRow ? Number(balRow.balance) : 0;
+    if (weight <= 0) {
+      return { statusCode: 403, body: JSON.stringify({ ok: false, error: 'Address holds 0 SON voting power' }) };
+    }
+
+    const { error: voteErr } = await supabase.from('votes').insert({
+      proposal_id: id,
+      voter,
+      choice: cleanChoice,
+      weight
+    });
+
+    if (voteErr) {
+      return { statusCode: 409, body: JSON.stringify({ ok: false, error: 'Address already voted on this proposal' }) };
+    }
+
+    const updatedFields =
+      cleanChoice === 'YES'
+        ? { yes_votes: Number(prop.yes_votes || 0) + weight }
+        : { no_votes: Number(prop.no_votes || 0) + weight };
+
+    await supabase.from('proposals').update(updatedFields).eq('id', id);
+
+    return {
+      statusCode: 200,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ok: true, weight })
+    };
+  } catch (err) {
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ok: false, error: err.message })
+    };
+  }
+};
