@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soncoin ($SON) Governance Portal</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #1f293d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #f59e0b;
+      --yes: #10b981;
+      --no: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px 16px 60px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px; flex-wrap: wrap; }
+    .brand { display: flex; align-items: center; gap: 14px; }
+    .logo-circle { width: 46px; height: 46px; border-radius: 50%; background: linear-gradient(135deg, #f59e0b, #d97706); display: flex; align-items: center; justify-content: center; font-weight: 800; color: #0b0f19; font-size: 1.1rem; }
+    h1 { margin: 0; font-size: 1.35rem; }
+    .sub { color: var(--muted); font-size: 0.88rem; margin-top: 4px; }
+    .back-link { color: var(--accent); text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .stat-label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.18rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .prop-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .prop-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 6px 0; }
+    .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: var(--accent); white-space: nowrap; }
+    .prop-desc { color: var(--muted); font-size: 0.92rem; line-height: 1.5; margin-bottom: 14px; }
+    .bar-wrap { background: #1e293b; height: 10px; border-radius: 999px; overflow: hidden; display: flex; margin: 10px 0; }
+    .bar-yes { background: var(--yes); height: 100%; }
+    .bar-no { background: var(--no); height: 100%; }
+    .tally-row { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
+    .vote-form, .admin-grid { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 14px; }
+    input, textarea { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0b0f19; color: var(--text); font-size: 0.9rem; }
+    .btn-row { display: flex; gap: 10px; }
+    button { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.9rem; }
+    .btn-yes { background: var(--yes); color: #052e16; }
+    .btn-no { background: var(--no); color: #fff; }
+    .btn-accent { background: var(--accent); color: #0b0f19; }
+    .msg { font-size: 0.85rem; margin-top: 6px; }
+    .admin-toggle { margin-top: 32px; text-align: center; }
+    .admin-toggle button { background: transparent; border: 1px solid var(--border); color: var(--muted); max-width: 220px; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <div class="logo-circle">$SON</div>
+        <div>
+          <h1>Soncoin Governance Portal</h1>
+          <div class="sub">Ed25519 Signed Voting &bull; Quorum: 50,000,000 SON</div>
+        </div>
+      </div>
+      <a class="back-link" href="https://soncoin.vip">&larr; Back to soncoin.vip</a>
+    </header>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-label">Quorum Requirement</div>
+        <div class="stat-val" id="quorum-val">50,000,000 SON</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Treasury Balance</div>
+        <div class="stat-val" id="treasury-val">Loading...</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Active Proposals</div>
+        <div class="stat-val" id="count-val">0</div>
+      </div>
+    </div>
+
+    <div id="proposals-list">Loading proposals...</div>
+
+    <div class="admin-toggle">
+      <button onclick="document.getElementById('admin-panel').classList.toggle('hidden')">Toggle Admin Panel</button>
+    </div>
+
+    <div id="admin-panel" class="card hidden" style="margin-top: 16px;">
+      <h3 style="margin-top:0;">Admin Controls</h3>
+      <input id="admin-secret" type="password" placeholder="Enter ADMIN_SECRET" style="margin-bottom:14px;" />
+
+      <div class="admin-grid">
+        <strong>Create New Proposal</strong>
+        <input id="new-title" placeholder="Proposal Title (e.g., SIP-1: Treasury Grant)" />
+        <textarea id="new-desc" rows="3" placeholder="Proposal description and details..."></textarea>
+        <input id="new-hours" type="number" value="72" placeholder="Duration in hours (default 72)" />
+        <button class="btn-accent" onclick="createProposal()">Publish Proposal</button>
+        <div class="msg" id="admin-prop-msg"></div>
+      </div>
+
+      <div class="admin-grid" style="margin-top:16px;">
+        <strong>Sync / Set Voter Balance (in whole SON)</strong>
+        <input id="bal-addr" placeholder="son1_ wallet address (69 chars)" />
+        <input id="bal-son" type="number" placeholder="SON amount (e.g., 1000000)" />
+        <button class="btn-accent" onclick="setBalance()">Save Balance</button>
+        <div class="msg" id="admin-bal-msg"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DECIMALS = 100000000;
+    const fmt = (atomic) => (Number(atomic || 0) / DECIMALS).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+    async function loadStatus() {
+      const listEl = document.getElementById('proposals-list');
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Failed to load');
+
+        const quorum = Number(data.quorum_needed || 5000000000000000);
+        document.getElementById('quorum-val').textContent = fmt(quorum) + ' SON';
+        document.getElementById('treasury-val').textContent = fmt(data.treasury_balance) + ' SON';
+        document.getElementById('count-val').textContent = data.proposals.length;
+
+        if (!data.proposals.length) {
+          listEl.innerHTML = '<div class="card">No proposals yet. Open the Admin Panel below to publish your first proposal.</div>';
+          return;
+        }
+
+        listEl.innerHTML = data.proposals.map(p => {
+          const yes = Number(p.yes_votes || 0);
+          const no = Number(p.no_votes || 0);
+          const total = yes + no;
+          const yesPct = total > 0 ? ((yes / total) * 100).toFixed(1) : 0;
+          const noPct = total > 0 ? ((no / total) * 100).toFixed(1) : 0;
+          const quorumMet = total >= quorum;
+
+          return `
+            <div class="card">
+              <div class="prop-header">
+                <h2 class="prop-title">#${p.id} &mdash; ${p.title}</h2>
+                <span class="badge">${quorumMet ? 'Quorum Reached' : 'Needs Quorum'}</span>
+              </div>
+              <p class="prop-desc">${p.description || ''}</p>
+              <div class="bar-wrap">
+                <div class="bar-yes" style="width:${yesPct}%"></div>
+                <div class="bar-no" style="width:${noPct}%"></div>
+              </div>
+              <div class="tally-row">
+                <span>YES: ${fmt(yes)} SON (${yesPct}%)</span>
+                <span>NO: ${fmt(no)} SON (${noPct}%)</span>
+              </div>
+              <div class="vote-form">
+                <input id="voter-${p.id}" placeholder="Your son1_ wallet address (69 chars)" />
+                <input id="sig-${p.id}" placeholder="Ed25519 hex signature for VOTE:${p.id}:YES or VOTE:${p.id}:NO" />
+                <div class="btn-row">
+                  <button class="btn-yes" onclick="castVote(${p.id}, 'YES')">Vote YES</button>
+                  <button class="btn-no" onclick="castVote(${p.id}, 'NO')">Vote NO</button>
+                </div>
+                <div class="msg" id="msg-${p.id}"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        listEl.innerHTML = `<div class="card">Error loading portal: ${err.message}</div>`;
+      }
+    }
+
+    async function castVote(id, choice) {
+      const voter = document.getElementById(`voter-${id}`).value.trim();
+      const sig = document.getElementById(`sig-${id}`).value.trim();
+      const msgEl = document.getElementById(`msg-${id}`);
+      msgEl.textContent = 'Verifying signature...';
+
+      try {
+        const res = await fetch('/api/vote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, voter, choice, sig })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          msgEl.style.color = '#ef4444';
+          msgEl.textContent = data.error;
+          return;
+        }
+        msgEl.style.color = '#10b981';
+        msgEl.textContent = `Vote recorded! Weight: ${fmt(data.weight)} SON`;
+        loadStatus();
+      } catch (err) {
+        msgEl.style.color = '#ef4444';
+        msgEl.textContent = err.message;
+      }
+    }
+
+    async function createProposal() {
+      const secret = document.getElementById('admin-secret').value.trim();
+      const title = document.getElementById('new-title').value.trim();
+      const description = document.getElementById('new-desc').value.trim();
+      const duration_hours = Number(document.getElementById('new-hours').value || 72);
+      const msgEl = document.getElementById('admin-prop-msg');
+
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'create_proposal', secret, title, description, duration_hours })
+      });
+      const data = await res.json();
+      msgEl.style.color = data.ok ? '#10b981' : '#ef4444';
+      msgEl.textContent = data.ok ? 'Proposal published!' : data.error;
+      if (data.ok) loadStatus();
+    }
+
+    async function setBalance() {
+      const secret = document.getElementById('admin-secret').value.trim();
+      const address = document.getElementById('bal-addr').value.trim();
+      const wholeSon = Number(document.getElementById('bal-son').value || 0);
+      const msgEl = document.getElementById('admin-bal-msg');
+
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'set_balance', secret, address, balance: Math.round(wholeSon * DECIMALS) })
+      });
+      const data = await res.json();
+      msgEl.style.color = data.ok ? '#10b981' : '#ef4444';
+      msgEl.textContent = data.ok ? 'Balance saved!' : data.error;
+      if (data.ok) loadStatus();
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>
