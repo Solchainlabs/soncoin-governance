@@ -1,0 +1,57 @@
+const { createClient } = require('@supabase/supabase-js');
+
+const supabase = createClient(
+  process.env.SUPABASE_URL,
+  process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+exports.handler = async (event) => {
+  if (event.httpMethod !== 'POST') {
+    return { statusCode: 405, body: JSON.stringify({ ok: false, error: 'Method not allowed' }) };
+  }
+
+  try {
+    const payload = JSON.parse(event.body || '{}');
+    if (!process.env.ADMIN_SECRET || payload.secret !== process.env.ADMIN_SECRET) {
+      return { statusCode: 401, body: JSON.stringify({ ok: false, error: 'Unauthorized' }) };
+    }
+
+    if (payload.action === 'create_proposal') {
+      const hours = Number(payload.duration_hours || 72);
+      const expiresAt = new Date(Date.now() + hours * 3600 * 1000).toISOString();
+
+      const { data, error } = await supabase
+        .from('proposals')
+        .insert({
+          title: payload.title,
+          description: payload.description || '',
+          expires_at: expiresAt,
+          yes_votes: 0,
+          no_votes: 0
+        })
+        .select()
+        .single();
+
+      if (error) throw error;
+      return { statusCode: 200, body: JSON.stringify({ ok: true, proposal: data }) };
+    }
+
+    if (payload.action === 'set_balance') {
+      const { error } = await supabase.from('balances').upsert({
+        address: payload.address,
+        balance: Number(payload.balance)
+      });
+
+      if (error) throw error;
+      return { statusCode: 200, body: JSON.stringify({ ok: true }) };
+    }
+
+    return { statusCode: 400, body: JSON.stringify({ ok: false, error: 'Unknown action' }) };
+  } catch (err) {
+    return {
+      statusCode: 500,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ok: false, error: err.message })
+    };
+  }
+};
