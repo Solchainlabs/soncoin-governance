@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Soncoin ($SON) Governance Portal</title>
+  <style>
+    :root {
+      --bg: #0b0f19;
+      --card: #131a2a;
+      --border: #1f293d;
+      --text: #f3f4f6;
+      --muted: #9ca3af;
+      --accent: #f59e0b;
+      --yes: #10b981;
+      --no: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 24px 16px; }
+    .container { max-width: 820px; margin: 0 auto; }
+    header { display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 18px; margin-bottom: 24px; }
+    header img { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; border: 2px solid var(--accent); }
+    h1 { margin: 0; font-size: 1.4rem; }
+    .sub { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+    .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 24px; }
+    .stat-box { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+    .stat-label { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .stat-val { font-size: 1.2rem; font-weight: 700; margin-top: 6px; color: var(--accent); }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; margin-bottom: 16px; }
+    .prop-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+    .prop-title { font-size: 1.1rem; font-weight: 700; margin: 0 0 6px 0; }
+    .badge { font-size: 0.75rem; padding: 4px 10px; border-radius: 999px; background: #1e293b; color: var(--accent); white-space: nowrap; }
+    .prop-desc { color: var(--muted); font-size: 0.92rem; line-height: 1.5; margin-bottom: 14px; }
+    .bar-wrap { background: #1e293b; height: 10px; border-radius: 999px; overflow: hidden; display: flex; margin: 10px 0; }
+    .bar-yes { background: var(--yes); height: 100%; }
+    .bar-no { background: var(--no); height: 100%; }
+    .tally-row { display: flex; justify-content: space-between; font-size: 0.85rem; color: var(--muted); margin-bottom: 14px; }
+    .vote-form { display: grid; gap: 10px; border-top: 1px solid var(--border); padding-top: 14px; }
+    input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border); background: #0b0f19; color: var(--text); font-size: 0.9rem; }
+    .btn-row { display: flex; gap: 10px; }
+    button { flex: 1; padding: 10px; border: none; border-radius: 8px; font-weight: 700; cursor: pointer; font-size: 0.9rem; }
+    .btn-yes { background: var(--yes); color: #052e16; }
+    .btn-no { background: var(--no); color: #fff; }
+    .msg { font-size: 0.85rem; margin-top: 6px; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <img src="https://soncoin.vip" onerror="this.style.display='none'" alt="Soncoin" />
+      <div>
+        <h1>Soncoin ($SON) Governance Portal</h1>
+        <div class="sub">On-chain Ed25519 Signed Voting &bull; Quorum: 50,000,000 SON</div>
+      </div>
+    </header>
+
+    <div class="stats">
+      <div class="stat-box">
+        <div class="stat-label">Quorum Requirement</div>
+        <div class="stat-val" id="quorum-val">50,000,000 SON</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Treasury Balance</div>
+        <div class="stat-val" id="treasury-val">Loading...</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Active Proposals</div>
+        <div class="stat-val" id="count-val">0</div>
+      </div>
+    </div>
+
+    <div id="proposals-list">Loading proposals...</div>
+  </div>
+
+  <script>
+    const DECIMALS = 100000000;
+    const fmt = (atomic) => (Number(atomic || 0) / DECIMALS).toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+    async function loadStatus() {
+      const listEl = document.getElementById('proposals-list');
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || 'Failed to load');
+
+        const quorum = Number(data.quorum_needed || 5000000000000000);
+        document.getElementById('quorum-val').textContent = fmt(quorum) + ' SON';
+        document.getElementById('treasury-val').textContent = fmt(data.treasury_balance) + ' SON';
+        document.getElementById('count-val').textContent = data.proposals.length;
+
+        if (!data.proposals.length) {
+          listEl.innerHTML = '<div class="card">No proposals yet. Create one via the admin endpoint to begin voting.</div>';
+          return;
+        }
+
+        listEl.innerHTML = data.proposals.map(p => {
+          const yes = Number(p.yes_votes || 0);
+          const no = Number(p.no_votes || 0);
+          const total = yes + no;
+          const yesPct = total > 0 ? ((yes / total) * 100).toFixed(1) : 0;
+          const noPct = total > 0 ? ((no / total) * 100).toFixed(1) : 0;
+          const quorumMet = total >= quorum;
+
+          return `
+            <div class="card">
+              <div class="prop-header">
+                <h2 class="prop-title">#${p.id} &mdash; ${p.title}</h2>
+                <span class="badge">${quorumMet ? 'Quorum Reached' : 'Needs Quorum'}</span>
+              </div>
+              <p class="prop-desc">${p.description || ''}</p>
+              <div class="bar-wrap">
+                <div class="bar-yes" style="width:${yesPct}%"></div>
+                <div class="bar-no" style="width:${noPct}%"></div>
+              </div>
+              <div class="tally-row">
+                <span>YES: ${fmt(yes)} SON (${yesPct}%)</span>
+                <span>NO: ${fmt(no)} SON (${noPct}%)</span>
+              </div>
+              <div class="vote-form">
+                <input id="voter-${p.id}" placeholder="Your son1_ wallet address (69 chars)" />
+                <input id="sig-${p.id}" placeholder="Ed25519 hex signature for VOTE:${p.id}:YES or VOTE:${p.id}:NO" />
+                <div class="btn-row">
+                  <button class="btn-yes" onclick="castVote(${p.id}, 'YES')">Vote YES</button>
+                  <button class="btn-no" onclick="castVote(${p.id}, 'NO')">Vote NO</button>
+                </div>
+                <div class="msg" id="msg-${p.id}"></div>
+              </div>
+            </div>
+          `;
+        }).join('');
+      } catch (err) {
+        listEl.innerHTML = `<div class="card">Error loading portal: ${err.message}</div>`;
+      }
+    }
+
+    async function castVote(id, choice) {
+      const voter = document.getElementById(`voter-${id}`).value.trim();
+      const sig = document.getElementById(`sig-${id}`).value.trim();
+      const msgEl = document.getElementById(`msg-${id}`);
+      msgEl.textContent = 'Verifying signature...';
+
+      try {
+        const res = await fetch('/api/vote', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, voter, choice, sig })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          msgEl.style.color = '#ef4444';
+          msgEl.textContent = data.error;
+          return;
+        }
+        msgEl.style.color = '#10b981';
+        msgEl.textContent = `Vote recorded! Weight: ${fmt(data.weight)} SON`;
+        loadStatus();
+      } catch (err) {
+        msgEl.style.color = '#ef4444';
+        msgEl.textContent = err.message;
+      }
+    }
+
+    loadStatus();
+  </script>
+</body>
+</html>
